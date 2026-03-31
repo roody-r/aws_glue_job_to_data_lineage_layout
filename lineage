@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data Lineage Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Syne:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #ffffff;
+  --bg2:      #f8f9fb;
+  --bg3:      #f0f2f5;
+  --bg4:      #e8ecf1;
+  --bg5:      #dde3ea;
+  --b:        rgba(30,80,140,0.10);
+  --b2:       rgba(30,80,140,0.18);
+  --b3:       rgba(30,80,140,0.32);
+  --text:     #1a2535;
+  --text2:    #4a6280;
+  --text3:    #8fa3ba;
+  --accent:   #1a6fd4;
+  --accent2:  #1255a8;
+  --source:   #1a6fd4;
+  --bronze:   #b06220;
+  --silver:   #5a7e9a;
+  --gold:     #a07800;
+  --green:    #2a8a50;
+  --purple:   #7040c8;
+  --red:      #c83030;
+  --teal:     #1a9880;
+  --mono:     'JetBrains Mono', monospace;
+  --display:  'Syne', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px;overflow:hidden}
+
+/* ── TOPBAR ── */
+.topbar{height:52px;background:var(--bg2);border-bottom:1px solid var(--b);display:flex;align-items:center;padding:0 20px;gap:16px;flex-shrink:0;position:relative;z-index:100}
+.logo{font-family:var(--display);font-size:15px;font-weight:700;color:var(--text);letter-spacing:-.02em;white-space:nowrap}
+.logo em{color:var(--accent);font-style:normal}
+.topbar-sep{width:1px;height:22px;background:var(--b2);flex-shrink:0}
+.file-chips{display:flex;gap:6px;flex:1;overflow:hidden;flex-wrap:nowrap}
+.chip{display:flex;align-items:center;gap:5px;background:var(--bg3);border:1px solid var(--b2);border-radius:4px;padding:3px 8px 3px 7px;font-size:10px;color:var(--text2);white-space:nowrap;animation:chipIn .2s ease}
+@keyframes chipIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.chip-dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0}
+.chip-rm{background:none;border:none;color:var(--text3);cursor:pointer;font-size:12px;line-height:1;padding:0 0 0 3px}
+.chip-rm:hover{color:var(--red)}
+.topbar-right{display:flex;gap:8px;margin-left:auto;flex-shrink:0;align-items:center}
+.stats-pill{font-size:10px;color:var(--text3);border:1px solid var(--b);border-radius:20px;padding:3px 10px;display:flex;gap:8px}
+.stats-pill b{color:var(--text2)}
+.tbtn{font-family:var(--mono);font-size:10px;padding:5px 12px;border-radius:4px;cursor:pointer;border:1px solid var(--b2);background:transparent;color:var(--text2);transition:all .15s;white-space:nowrap;letter-spacing:.04em}
+.tbtn:hover{background:var(--bg4);color:var(--text);border-color:var(--b3)}
+.tbtn-primary{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+.tbtn-primary:hover{background:#79b8ff;border-color:#79b8ff}
+#file-input{display:none}
+
+/* ── MAIN LAYOUT ── */
+.main{display:flex;height:calc(100vh - 52px);overflow:hidden}
+
+/* ── SIDEBAR ── */
+.sidebar{width:220px;flex-shrink:0;background:var(--bg2);border-right:1px solid var(--b);display:flex;flex-direction:column;overflow:hidden}
+.sidebar-logo-zone{padding:14px 14px 10px;border-bottom:1px solid var(--b)}
+.sidebar-section{padding:10px 14px 6px}
+.section-title{font-size:9px;font-weight:600;letter-spacing:.1em;color:var(--text3);text-transform:uppercase;margin-bottom:8px}
+.lens-list{display:flex;flex-direction:column;gap:2px}
+.lens-btn{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:6px;cursor:pointer;border:1px solid transparent;background:transparent;transition:all .15s;text-align:left;width:100%;color:var(--text2)}
+.lens-btn:hover{background:var(--bg3);color:var(--text)}
+.lens-btn.active{background:var(--bg4);border-color:var(--b2);color:var(--text)}
+.lens-btn.active .lens-icon{color:var(--accent)}
+.lens-icon{font-size:14px;width:18px;text-align:center;color:var(--text3)}
+.lens-name{font-size:11px;font-weight:500;flex:1}
+.lens-badge{font-size:9px;padding:1px 5px;border-radius:3px;background:var(--bg5);color:var(--text3)}
+.node-list-wrap{flex:1;overflow-y:auto;padding:0 0 8px}
+.node-list-wrap::-webkit-scrollbar{width:3px}
+.node-list-wrap::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+.node-item{display:flex;align-items:center;gap:7px;padding:5px 14px;cursor:pointer;transition:background .1s;border-left:2px solid transparent}
+.node-item:hover{background:var(--bg3)}
+.node-item.active-node{background:var(--bg3);border-left-color:var(--accent)}
+.node-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.node-name{font-size:10px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.node-layer{font-size:8px;color:var(--text3);flex-shrink:0}
+
+/* ── CONTENT ── */
+.content{flex:1;overflow:hidden;display:flex;flex-direction:column}
+
+/* ── LENS TABS ── */
+.lens-tabs{display:flex;gap:0;border-bottom:1px solid var(--b);background:var(--bg2);flex-shrink:0}
+.lens-tab{padding:0 20px;height:40px;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:11px;color:var(--text3);border-bottom:2px solid transparent;transition:all .15s;white-space:nowrap}
+.lens-tab:hover{color:var(--text2)}
+.lens-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.lens-tab-icon{font-size:13px}
+.lens-tab-num{font-size:9px;background:var(--bg4);border-radius:3px;padding:1px 4px;color:var(--text3)}
+.lens-tab.active .lens-tab-num{background:rgba(88,166,255,.15);color:var(--accent)}
+
+/* ── PANES ── */
+.pane{flex:1;overflow:hidden;display:none;flex-direction:column}
+.pane.active{display:flex}
+.pane-inner{flex:1;overflow:auto;padding:20px}
+.pane-inner::-webkit-scrollbar{width:4px}
+.pane-inner::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+
+/* ── UPLOAD SCREEN ── */
+.upload-screen{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px}
+.upload-card{border:1.5px dashed var(--b2);border-radius:14px;padding:52px 64px;text-align:center;max-width:460px;cursor:pointer;transition:border-color .2s,background .2s}
+.upload-card:hover,.upload-card.drag-over{border-color:var(--accent);background:var(--bg3)}
+.upload-icon-big{width:52px;height:52px;border:1px solid var(--b2);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;margin:0 auto 16px;color:var(--text3)}
+.upload-title{font-family:var(--display);font-size:16px;font-weight:700;color:var(--text);margin-bottom:8px}
+.upload-sub{font-size:11px;color:var(--text3);line-height:1.7}
+.upload-hint{font-size:10px;color:var(--text3);margin-top:8px;opacity:.6}
+
+/* ── LAYER MAP (Lens 1) ── */
+.layer-map-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;height:100%}
+.layer-col{display:flex;flex-direction:column;gap:8px}
+.layer-col-head{text-align:center;padding:8px 10px 6px;border-radius:8px 8px 0 0;font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase}
+.layer-table-card{border:1px solid var(--b);border-radius:8px;padding:10px 12px;background:var(--bg2);cursor:pointer;transition:border-color .15s,background .15s;position:relative}
+.layer-table-card:hover{border-color:var(--b2);background:var(--bg3)}
+.layer-table-card.highlighted{border-color:var(--accent);background:rgba(88,166,255,.08)}
+.ltc-name{font-size:11px;font-weight:500;color:var(--text);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ltc-meta{font-size:9px;color:var(--text3);display:flex;gap:6px;flex-wrap:wrap}
+.ltc-tag{padding:1px 5px;border-radius:3px;font-size:9px}
+.ltc-ops{margin-top:5px;font-size:9px;color:var(--text3);line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.layer-arrow-col{display:flex;flex-direction:column;justify-content:center;align-items:center;padding-top:36px;gap:4px}
+.down-arrow{color:var(--text3);font-size:16px;opacity:.5}
+.flow-path{stroke:var(--b2);stroke-width:1;fill:none;marker-end:url(#fa)}
+
+/* ── IMPACT (Lens 2) ── */
+.impact-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.impact-col-head{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);font-weight:600;margin-bottom:6px;padding-left:2px}
+.impact-node{display:flex;align-items:center;gap:7px;padding:6px 9px;border-radius:6px;border:1px solid var(--b);background:var(--bg2);cursor:pointer;transition:all .15s;margin-bottom:4px}
+.impact-node:hover{border-color:var(--b2);background:var(--bg3)}
+.impact-node.sel{border-color:var(--accent);background:rgba(88,166,255,.1)}
+.impact-node.sel .in-name{color:var(--accent);font-weight:500}
+.impact-node.hit{border-color:var(--red);background:rgba(224,90,90,.1)}
+.impact-node.hit .in-name{color:var(--red)}
+.impact-node.dim{opacity:.2}
+.in-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.in-name{font-size:10px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.in-job{font-size:8px;color:var(--text3);flex-shrink:0}
+.impact-result{padding:12px 14px;border-radius:8px;background:rgba(224,90,90,.08);border:1px solid rgba(224,90,90,.25);font-size:11px;color:var(--text2);display:none}
+.impact-result b{color:var(--red)}
+
+/* ── COLUMN (Lens 3) ── */
+.col-selector{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.col-pill{font-size:10px;padding:4px 10px;border-radius:20px;border:1px solid var(--b2);cursor:pointer;color:var(--text3);background:transparent;transition:all .15s}
+.col-pill:hover{border-color:var(--b3);color:var(--text2)}
+.col-pill.active{background:rgba(88,166,255,.15);border-color:var(--accent);color:var(--accent)}
+.col-stage-row{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding-bottom:4px}
+.col-stage-row::-webkit-scrollbar{height:3px}
+.col-stage-row::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+.col-stage{flex:0 0 160px;min-width:0}
+.col-stage-head{font-size:9px;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);margin-bottom:5px;padding-left:2px}
+.col-table-name{font-size:10px;color:var(--text2);font-weight:500;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.col-field-box{padding:8px 10px;border-radius:6px;border:1px solid var(--b);background:var(--bg2)}
+.col-field-box.passthru{border-color:var(--b2)}
+.col-field-box.derived{border-color:var(--green);background:rgba(61,171,106,.08)}
+.col-field-box.dropped{border-color:var(--red);background:rgba(224,90,90,.08)}
+.col-field-name{font-size:11px;color:var(--text);font-weight:500;margin-bottom:3px}
+.col-field-name.derived{color:var(--green)}
+.col-field-name.dropped{color:var(--red);text-decoration:line-through}
+.col-op{font-size:9px;color:var(--text3);line-height:1.5}
+.col-arrow{display:flex;align-items:center;padding:22px 6px 0;flex-shrink:0}
+.col-arr-line{width:22px;height:1px;background:var(--b2);position:relative}
+.col-arr-line::after{content:'';position:absolute;right:-4px;top:-3.5px;border-left:5px solid var(--b2);border-top:4px solid transparent;border-bottom:4px solid transparent}
+.col-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px}
+.col-leg{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text3)}
+.col-leg-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+
+/* ── TIMELINE (Lens 4) ── */
+.tl-outer{padding:4px 0}
+.tl-grid{display:grid;grid-template-columns:100px 1fr;gap:0;row-gap:2px}
+.tl-row-label{font-size:10px;color:var(--text2);display:flex;align-items:center;justify-content:flex-end;padding-right:12px;font-weight:500}
+.tl-row-sub{font-size:9px;color:var(--text3)}
+.tl-track{position:relative;height:44px;display:flex;align-items:center}
+.tl-track::before{content:'';position:absolute;left:0;right:0;top:50%;height:0.5px;background:var(--b)}
+.tl-bar{position:absolute;height:30px;border-radius:5px;display:flex;align-items:center;padding:0 9px;font-size:10px;font-weight:500;cursor:pointer;transition:opacity .15s,outline .1s;border:1px solid transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-bar:hover{opacity:.8}
+.tl-bar.sel-bar{outline:2px solid var(--accent)}
+.tl-phases{display:grid;grid-template-columns:repeat(6,1fr);margin-bottom:6px;padding-left:100px}
+.tl-phase{text-align:center;font-size:9px;color:var(--text3);padding:4px 2px;border-right:1px dashed var(--b);letter-spacing:.04em}
+.tl-phase:last-child{border-right:none}
+.tl-phase-head{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);font-weight:600;padding-left:100px;margin-bottom:4px}
+.tl-detail-box{margin-top:14px;padding:12px 14px;border-radius:8px;border:1px solid var(--b2);background:var(--bg2);font-size:11px;color:var(--text2);line-height:1.7;min-height:44px}
+.tl-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.tl-leg{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text3)}
+.tl-leg-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.parallel-note{font-size:9px;color:var(--text3);padding:4px 8px;border:1px dashed var(--b2);border-radius:4px;margin-top:6px;display:inline-block}
+
+/* ── GRAPH CANVAS (Neo4j) lens overlay in layer map ── */
+#graph-canvas{position:absolute;inset:0;width:100%;height:100%}
+.graph-wrap{position:relative;flex:1;overflow:hidden;border-radius:0}
+
+/* ── DETAIL DRAWER ── */
+.drawer{position:absolute;right:0;top:0;bottom:0;width:300px;background:var(--bg2);border-left:1px solid var(--b);transform:translateX(100%);transition:transform .25s ease;display:flex;flex-direction:column;z-index:50}
+.drawer.open{transform:none}
+.drawer-head{padding:14px 16px;border-bottom:1px solid var(--b);display:flex;align-items:center;gap:10px}
+.drawer-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.drawer-title{font-size:13px;font-weight:600;color:var(--text);flex:1}
+.drawer-close{background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;line-height:1}
+.drawer-close:hover{color:var(--text)}
+.drawer-body{padding:14px 16px;overflow-y:auto;flex:1}
+.drawer-body::-webkit-scrollbar{width:3px}
+.drawer-body::-webkit-scrollbar-thumb{background:var(--b2)}
+.drawer-section{margin-bottom:14px}
+.drawer-key{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-bottom:4px}
+.drawer-val{font-size:11px;color:var(--text2);word-break:break-all}
+.op-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.op-chip{font-size:9px;padding:2px 6px;border-radius:3px;background:var(--bg4);color:var(--text2);border:1px solid var(--b)}
+.dep-pills{display:flex;flex-wrap:wrap;gap:4px}
+.dep-pill{font-size:9px;padding:2px 7px;border-radius:20px;background:var(--bg3);color:var(--text2);border:1px solid var(--b)}
+
+/* ── SCROLLBAR GLOBAL ── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+
+/* ── PARSING OVERLAY ── */
+.parsing-cover{position:absolute;inset:0;background:rgba(8,12,16,.8);display:none;align-items:center;justify-content:center;gap:10px;font-size:12px;color:var(--accent);z-index:200}
+.spin{width:16px;height:16px;border:2px solid var(--b2);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">Lineage<em>.</em>io</div>
+  <div class="topbar-sep"></div>
+  <div class="file-chips" id="file-chips">
+    <span style="font-size:10px;color:var(--text3)">No scripts loaded</span>
+  </div>
+  <div class="topbar-right">
+    <div class="stats-pill" id="stats-pill" style="display:none">
+      <span><b id="st-nodes">0</b> nodes</span>
+      <span><b id="st-edges">0</b> edges</span>
+      <span><b id="st-files">0</b> files</span>
+    </div>
+    <label for="file-input" class="tbtn">+ Load scripts</label>
+    <button class="tbtn" id="btn-clear">Clear</button>
+    <button class="tbtn tbtn-primary" id="btn-export">Export Cypher</button>
+  </div>
+</div>
+<input type="file" id="file-input" accept=".py" multiple>
+
+<div class="main">
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-section">
+    <div class="section-title">Lenses</div>
+    <div class="lens-list">
+      <button class="lens-btn active" data-lens="0"><span class="lens-icon">◫</span><span class="lens-name">Layer map</span><span class="lens-badge">L1</span></button>
+      <button class="lens-btn" data-lens="1"><span class="lens-icon">◎</span><span class="lens-name">Impact trace</span><span class="lens-badge">L2</span></button>
+      <button class="lens-btn" data-lens="2"><span class="lens-icon">⌬</span><span class="lens-name">Column lineage</span><span class="lens-badge">L3</span></button>
+      <button class="lens-btn" data-lens="3"><span class="lens-icon">▶</span><span class="lens-name">Job timeline</span><span class="lens-badge">L4</span></button>
+    </div>
+  </div>
+  <div class="sidebar-section">
+    <div class="section-title">Tables (<span id="node-count">0</span>)</div>
+  </div>
+  <div class="node-list-wrap" id="node-list"></div>
+</div>
+
+<!-- CONTENT -->
+<div class="content" style="position:relative">
+
+  <!-- LENS TABS -->
+  <div class="lens-tabs">
+    <div class="lens-tab active" data-lens="0"><span class="lens-tab-icon">◫</span> Layer map <span class="lens-tab-num">L1</span></div>
+    <div class="lens-tab" data-lens="1"><span class="lens-tab-icon">◎</span> Impact trace <span class="lens-tab-num">L2</span></div>
+    <div class="lens-tab" data-lens="2"><span class="lens-tab-icon">⌬</span> Column lineage <span class="lens-tab-num">L3</span></div>
+    <div class="lens-tab" data-lens="3"><span class="lens-tab-icon">▶</span> Job timeline <span class="lens-tab-num">L4</span></div>
+  </div>
+
+  <!-- PANE 0: LAYER MAP -->
+  <div class="pane active" id="pane-0">
+    <div class="upload-screen" id="upload-screen">
+      <label for="file-input">
+        <div class="upload-card" id="drop-zone">
+          <div class="upload-icon-big">↑</div>
+          <div class="upload-title">Drop PySpark scripts here</div>
+          <div class="upload-sub">Upload one or more AWS Glue job .py files.<br>All four lineage lenses populate automatically.</div>
+          <div class="upload-hint">Parses: from_catalog · from_options · .join() · .withColumn() · .cache() · write_dynamic_frame</div>
+        </div>
+      </label>
+    </div>
+    <div class="pane-inner" id="layer-map-pane" style="display:none"></div>
+  </div>
+
+  <!-- PANE 1: IMPACT -->
+  <div class="pane" id="pane-1">
+    <div class="pane-inner" id="impact-pane">
+      <p style="color:var(--text3);font-size:11px">Load scripts to see the impact trace.</p>
+    </div>
+  </div>
+
+  <!-- PANE 2: COLUMN -->
+  <div class="pane" id="pane-2">
+    <div class="pane-inner" id="column-pane">
+      <p style="color:var(--text3);font-size:11px">Load scripts to see column lineage.</p>
+    </div>
+  </div>
+
+  <!-- PANE 3: TIMELINE -->
+  <div class="pane" id="pane-3">
+    <div class="pane-inner" id="timeline-pane">
+      <p style="color:var(--text3);font-size:11px">Load scripts to see the job timeline.</p>
+    </div>
+  </div>
+
+  <!-- DETAIL DRAWER -->
+  <div class="drawer" id="drawer">
+    <div class="drawer-head">
+      <div class="drawer-dot" id="drawer-dot"></div>
+      <div class="drawer-title" id="drawer-title"></div>
+      <button class="drawer-close" id="drawer-close">✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </div>
+
+  <!-- PARSING -->
+  <div class="parsing-cover" id="parsing-cover"><div class="spin"></div><span>Parsing…</span></div>
+</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════════
+const LC = { source:'#1a6fd4', bronze:'#b06220', silver:'#5a7e9a', gold:'#a07800', unknown:'#8fa3ba' };
+const LBG = { source:'rgba(26,111,212,.10)', bronze:'rgba(176,98,32,.10)', silver:'rgba(90,126,154,.10)', gold:'rgba(160,120,0,.10)', unknown:'rgba(143,163,186,.08)' };
+
+// ═══════════════════════════════════════════════════════
+// PARSER
+// ═══════════════════════════════════════════════════════
+function inferLayer(name) {
+  const n = (name||'').toLowerCase().trim();
+  if (/^raw_/.test(n) || /^src_/.test(n)) return 'source';
+  if (/^b_raw_/.test(n)) return 'bronze';
+  if (/^gold_/.test(n) || /^g_/.test(n)) return 'gold';
+  if (/^silver_/.test(n) || /^s_/.test(n)) return 'silver';
+  if (/^bronze_/.test(n) || /^b_/.test(n)) return 'bronze';
+  return 'unknown';
+}
+function relType(sl, tl) {
+  const m = {'source-bronze':'INGESTS','bronze-silver':'CLEANSES','silver-gold':'PRODUCES','gold-gold':'DERIVES','silver-silver':'VALIDATES'};
+  return m[`${sl}-${tl}`]||'TRANSFORMS';
+}
+
+function parseScript(src, fname) {
+  const nodes={}, edges=[], dyfMap={}, alias={}, optionsMeta={};
+
+  function get(id, label, stype, layer) {
+    if (!nodes[id]) {
+      const ln=label||id, ly=layer||inferLayer(id);
+      nodes[id]={id,label:ln,layer:ly,sourceType:stype||'derived',cached:false,partitions:[],ops:[],s3Path:'',file:fname};
+    }
+    return nodes[id];
+  }
+  function addEdge(s, t, rel, props) {
+    s=alias[s]||s; t=alias[t]||t;
+    if(!s||!t||s===t) return;
+    if(!edges.some(e=>e.src===s&&e.tgt===t&&e.rel===rel))
+      edges.push({src:s,tgt:t,rel,props:props||{}});
+  }
+
+  // collapse multi-line statements via paren depth + backslash tracking
+  const rawLines=src.split('\n'); const logical=[]; let buf='',depth=0;
+  for(const raw of rawLines){
+    for(const ch of raw.replace(/#.*$/,'')){ if('([{'.includes(ch))depth++; else if(')]}'.includes(ch))depth=Math.max(0,depth-1); }
+    const cont=raw.trimEnd().endsWith('\\');
+    buf=(buf?buf+' ':'')+((cont?raw.trimEnd().slice(0,-1):raw).trim());
+    if(!cont&&depth===0){logical.push(buf);buf='';}
+  }
+  if(buf)logical.push(buf);
+
+  function extractPath(line){
+    const m=line.match(/"path"\s*:\s*f?"([^"]+)"/);
+    if(!m)return '';
+    return m[1].replace(/\{[^}]+\}/g,'');
+  }
+  function pathLayer(p){
+    if(!p)return 'unknown';
+    if(p.includes('gold'))return 'gold';
+    if(p.includes('silver'))return 'silver';
+    if(p.includes('bronze'))return 'bronze';
+    return 'unknown';
+  }
+  function extractOps(rhs){
+    const ops=[];
+    if(rhs.includes('.groupBy')&&rhs.includes('.agg')){const gm=rhs.match(/\.groupBy\s*\(([^)]*)\)/);ops.push('groupBy:'+(gm?gm[1].replace(/['"]/g,'').substring(0,30):''));}
+    if(rhs.includes('.agg('))ops.push('agg');
+    const wcr=/\.withColumn\s*\(\s*["']([^"']+)["']/g;let wm;while((wm=wcr.exec(rhs))!==null)ops.push('derive:'+wm[1]);
+    if(rhs.includes('.filter(')||rhs.includes('.where('))ops.push('filter');
+    if(rhs.includes('.dropna(')||rhs.includes('.dropDuplicates('))ops.push('dedup');
+    const dr=/\.drop\s*\(\s*["']([^"']+)["']/g;let dm;while((dm=dr.exec(rhs))!==null)ops.push('drop:'+dm[1]);
+    if(rhs.includes('.over(')||rhs.includes('Window.'))ops.push('window_fn');
+    if(rhs.includes('.select('))ops.push('select');
+    return ops;
+  }
+
+  // PASS 1: from_catalog → source nodes + b_raw_ bronze nodes
+  logical.forEach(line=>{
+    const tr=line.trim(); if(!tr||tr.startsWith('#'))return;
+    const m=tr.match(/^(\w+)\s*=.*?from_catalog\s*\(/); if(!m)return;
+    const pyVar=m[1];
+    const tm=tr.match(/table_name\s*=\s*["']([^"']+)["']/);
+    const tblName=tm?tm[1]:pyVar;
+    get(tblName,tblName,'catalog','source');
+    get(pyVar,pyVar,'raw_df','bronze');
+    addEdge(tblName,pyVar,'INGESTS');
+    dyfMap[pyVar]=pyVar;
+  });
+
+  // PASS 2: from_options — ALL vars are real nodes.
+  // Layer comes from inferLayer(varName) which now correctly maps:
+  //   s_* → silver, g_* → gold, gold_* → gold (cross-job reads)
+  // Path stored for s3Path decoration in pass 5.
+  logical.forEach(line=>{
+    const tr=line.trim(); if(!tr||tr.startsWith('#'))return;
+    const m=tr.match(/^(\w+)\s*=.*?from_options\s*\(/); if(!m)return;
+    const pyVar=m[1], path=extractPath(tr);
+    const layer=inferLayer(pyVar);  // s_accounts→silver, g_accounts→gold, gold_client_master→gold
+    const stype=layer==='gold'&&pyVar.startsWith('gold_')?'xjob':'s3';
+    optionsMeta[pyVar]={path,layer};
+    const n=get(pyVar,pyVar,stype,layer);
+    if(path)n.s3Path=path;
+  });
+
+  // PASS 3: DynamicFrame.fromDF mappings
+  logical.forEach(line=>{
+    const tr=line.trim(); if(!tr||tr.startsWith('#'))return;
+    const m=tr.match(/^(\w+)\s*=.*?DynamicFrame\.fromDF\s*\(\s*(\w+)/);
+    if(m)dyfMap[m[1]]=m[2];
+  });
+
+  // PASS 4: derived assignments — silver_, gold_, self-mutations
+  logical.forEach(line=>{
+    const tr=line.trim(); if(!tr||tr.startsWith('#'))return;
+    if(tr.includes('from_catalog')||tr.includes('from_options')||
+       tr.includes('DynamicFrame')||tr.includes('write_dynamic_frame'))return;
+
+    // standalone cache — resolve alias first
+    let m=tr.match(/^(\w+)\.cache\s*\(\s*\)\s*$/);
+    if(m){const real=alias[m[1]]||m[1]; if(nodes[real])nodes[real].cached=true; return;}
+
+    const am=tr.match(/^(\w+)\s*=\s*(.+)/); if(!am)return;
+    const[,lhs,rhs]=am; if(rhs.includes('DynamicFrame'))return;
+    const rootRaw=rhs.match(/^(\w+)/)?.[1]; if(!rootRaw||rootRaw===lhs)return;
+    const resolvedRaw=dyfMap[rootRaw]||rootRaw;
+    const root=alias[resolvedRaw]||resolvedRaw;
+
+    // self-mutation: b_raw_X = b_raw_X.withColumn(...)
+    if(root===lhs||rootRaw===lhs){
+      const ops=extractOps(rhs);
+      if(nodes[lhs])nodes[lhs].ops=[...new Set([...nodes[lhs].ops,...ops])];
+      return;
+    }
+
+    // all vars (s_*, g_*, silver_*, gold_*, b_raw_*) are real registered nodes
+    const srcNode=nodes[root]; if(!srcNode)return;
+    const namedLayer=inferLayer(lhs);
+    const tgt=get(lhs,lhs,'derived',namedLayer!=='unknown'?namedLayer:srcNode.layer);
+    const ops=extractOps(rhs);
+    const jr=/\.join\s*\(\s*(\w+)/g;let jm;
+    while((jm=jr.exec(rhs))!==null){
+      const ov=jm[1],slice=rhs.slice(jm.index);
+      const hm=slice.match(/how\s*=\s*["'](\w+)["']/),om=slice.match(/on\s*=\s*["']?(\w+)["']?/);
+      const how=hm?hm[1]:'left',real=alias[ov]||ov;
+      ops.push('join:'+(nodes[real]?.label||real)+'('+how+')');
+      if(nodes[real])addEdge(real,lhs,'JOINS',{on:om?om[1]:'?',how});
+    }
+    if(rhs.includes('.cache()'))tgt.cached=true;
+    tgt.ops=[...new Set([...tgt.ops,...ops])];
+    const rel=tgt.layer!==srcNode.layer?relType(srcNode.layer,tgt.layer):'TRANSFORMS';
+    addEdge(root,lhs,rel,{ops:ops.join('|')});
+  });
+
+  // PASS 5: write_dynamic_frame → attach s3Path + partitions to real nodes
+  logical.forEach(line=>{
+    const tr=line.trim(); if(!tr||!tr.includes('write_dynamic_frame'))return;
+    const path=extractPath(tr);
+    const pkm=tr.match(/partitionKeys[^[]*\[([^\]]*)\]/);
+    const fm=tr.match(/frame\s*=\s*(\w+)/); const fv=fm?fm[1]:null;
+    const dfv=fv?(dyfMap[fv]||fv):null, real=dfv?(alias[dfv]||dfv):null;
+    if(real&&nodes[real]){
+      if(path)nodes[real].s3Path=path;
+      if(pkm){const pks=pkm[1].replace(/['"]/g,'').split(',').map(s=>s.trim()).filter(Boolean);if(pks.length)nodes[real].partitions=pks;}
+    }
+  });
+
+  // PASS 6: wire hop edges by S3 path matching (write → read, always upward through layers)
+  // b_raw_X writes to bronze/X/ → s_X reads from bronze/X/ → CLEANSES edge b_raw_X → s_X
+  // silver_X writes to silver/X/ → g_X reads from silver/X/ → PRODUCES edge silver_X → g_X
+  const layerRank={source:0,bronze:1,silver:2,gold:3,unknown:-1};
+  const pathToWriter={};
+  Object.values(nodes).forEach(n=>{
+    if(n.s3Path){
+      const key=n.s3Path.replace(/\/$/,'').toLowerCase();
+      // keep the LOWEST layer node as the writer (b_raw_* beats s_* for bronze/ paths)
+      if(!pathToWriter[key]||layerRank[n.layer]<layerRank[nodes[pathToWriter[key]].layer])
+        pathToWriter[key]=n.id;
+    }
+  });
+  Object.values(nodes).forEach(reader=>{
+    if(!reader.s3Path) return;
+    const key=reader.s3Path.replace(/\/$/,'').toLowerCase();
+    const writerId=pathToWriter[key];
+    if(!writerId||writerId===reader.id) return;
+    const writer=nodes[writerId];
+    // only wire upward: writer.layer < reader.layer
+    if(layerRank[writer.layer]>=layerRank[reader.layer]) return;
+    const rel=writer.layer==='bronze'&&reader.layer==='silver'?'CLEANSES'
+             :writer.layer==='silver'&&reader.layer==='gold'?'PRODUCES':'TRANSFORMS';
+    addEdge(writerId,reader.id,rel);
+  });
+
+  return {nodes, edges};
+}
+
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let allNodes={}, allEdges=[], uploadedFiles=[], activeLens=0, selectedNodeId=null;
+
+function mergeGraph(nodes,edges) {
+  Object.assign(allNodes,nodes);
+  edges.forEach(e=>{ if(!allEdges.some(x=>x.src===e.src&&x.tgt===e.tgt&&x.rel===e.rel)) allEdges.push(e); });
+}
+
+function downstream(id) {
+  const aff=new Set(), q=[id];
+  while(q.length){const c=q.shift(); allEdges.forEach(e=>{ if(e.src===c&&!aff.has(e.tgt)){aff.add(e.tgt);q.push(e.tgt);} }); }
+  return aff;
+}
+
+function upstream(id) {
+  const aff=new Set(), q=[id];
+  while(q.length){const c=q.shift(); allEdges.forEach(e=>{ if(e.tgt===c&&!aff.has(e.src)){aff.add(e.src);q.push(e.src);} }); }
+  return aff;
+}
+
+// ═══════════════════════════════════════════════════════
+// RENDER SIDEBAR
+// ═══════════════════════════════════════════════════════
+function renderSidebar() {
+  const list=document.getElementById('node-list');
+  const sorted=Object.values(allNodes).sort((a,b)=>['source','bronze','silver','gold','unknown'].indexOf(a.layer)-['source','bronze','silver','gold','unknown'].indexOf(b.layer)||a.label.localeCompare(b.label));
+  document.getElementById('node-count').textContent=sorted.length;
+  list.innerHTML=sorted.map(n=>`<div class="node-item${selectedNodeId===n.id?' active-node':''}" data-id="${n.id}">
+    <div class="node-dot" style="background:${LC[n.layer]}"></div>
+    <span class="node-name">${n.label}</span>
+    <span class="node-layer">${n.layer[0].toUpperCase()}</span>
+  </div>`).join('');
+  list.querySelectorAll('.node-item').forEach(el=>el.addEventListener('click',()=>openDrawer(el.dataset.id)));
+}
+
+// ═══════════════════════════════════════════════════════
+// DRAWER
+// ═══════════════════════════════════════════════════════
+function openDrawer(id) {
+  const n=allNodes[id]; if(!n) return;
+  selectedNodeId=id;
+  document.getElementById('drawer-dot').style.background=LC[n.layer];
+  document.getElementById('drawer-title').textContent=n.label;
+  const inc=allEdges.filter(e=>e.tgt===id), out=allEdges.filter(e=>e.src===id);
+  document.getElementById('drawer-body').innerHTML=`
+    <div class="drawer-section"><div class="drawer-key">Layer</div><div class="drawer-val">${n.layer} · ${n.sourceType}</div></div>
+    <div class="drawer-section"><div class="drawer-key">File</div><div class="drawer-val">${n.file||'—'}</div></div>
+    ${n.s3Path?`<div class="drawer-section"><div class="drawer-key">S3 path</div><div class="drawer-val">${n.s3Path}</div></div>`:''}
+    ${n.partitions?.length?`<div class="drawer-section"><div class="drawer-key">Partitions</div><div class="drawer-val">${n.partitions.join(', ')}</div></div>`:''}
+    ${n.cached?`<div class="drawer-section"><div class="drawer-key">Cache</div><div class="drawer-val">.cache() applied</div></div>`:''}
+    ${n.ops?.length?`<div class="drawer-section"><div class="drawer-key">Operations</div><div class="op-chips">${n.ops.map(o=>`<span class="op-chip">${o}</span>`).join('')}</div></div>`:''}
+    ${inc.length?`<div class="drawer-section"><div class="drawer-key">Upstream (${inc.length})</div><div class="dep-pills">${inc.map(e=>`<span class="dep-pill">${e.src}</span>`).join('')}</div></div>`:''}
+    ${out.length?`<div class="drawer-section"><div class="drawer-key">Downstream (${out.length})</div><div class="dep-pills">${out.map(e=>`<span class="dep-pill">${e.tgt}</span>`).join('')}</div></div>`:''}
+  `;
+  document.getElementById('drawer').classList.add('open');
+  renderSidebar();
+}
+document.getElementById('drawer-close').onclick=()=>{ document.getElementById('drawer').classList.remove('open'); selectedNodeId=null; renderSidebar(); };
+
+// ═══════════════════════════════════════════════════════
+// LENS 1: LAYER MAP
+// ═══════════════════════════════════════════════════════
+function renderLayerMap() {
+  const pane=document.getElementById('layer-map-pane');
+  const byLayer={source:[],bronze:[],silver:[],gold:[],unknown:[]};
+  Object.values(allNodes).forEach(n=>byLayer[n.layer].push(n));
+  const layers=['source','bronze','silver','gold'];
+  const labels={source:'Sources',bronze:'Bronze',silver:'Silver',gold:'Gold'};
+  const descs={source:'Raw ingestion',bronze:'Cast + audit',silver:'Cleanse + enrich',gold:'Business aggregates'};
+
+  pane.innerHTML=`<div class="layer-map-grid">${layers.map(layer=>`
+    <div class="layer-col">
+      <div class="layer-col-head" style="background:${LBG[layer]};border:1px solid ${LC[layer]}22;color:${LC[layer]}">
+        <div style="font-size:12px;font-weight:700">${labels[layer]}</div>
+        <div style="font-size:9px;opacity:.7;margin-top:1px">${descs[layer]}</div>
+      </div>
+      ${byLayer[layer].map(n=>`
+        <div class="layer-table-card" data-id="${n.id}">
+          <div class="ltc-name">${n.label}</div>
+          <div class="ltc-meta">
+            ${n.file?`<span class="ltc-tag" style="background:${LBG[layer]};color:${LC[layer]}">${n.file.replace('.py','')}</span>`:''}
+            ${n.cached?`<span class="ltc-tag" style="background:rgba(61,171,106,.15);color:#3dab6a">.cache()</span>`:''}
+            ${n.partitions?.length?`<span class="ltc-tag" style="background:rgba(88,166,255,.1);color:#58a6ff">part:${n.partitions.join(',')}</span>`:''}
+          </div>
+          ${n.ops?.length?`<div class="ltc-ops">${n.ops.join(' · ')}</div>`:''}
+        </div>`).join('')}
+    </div>`).join('')}
+  </div>`;
+
+  pane.querySelectorAll('.layer-table-card').forEach(c=>c.addEventListener('click',()=>openDrawer(c.dataset.id)));
+  pane.style.display='block';
+}
+
+// ═══════════════════════════════════════════════════════
+// LENS 2: IMPACT TRACE
+// ═══════════════════════════════════════════════════════
+function renderImpact() {
+  const pane=document.getElementById('impact-pane');
+  const byLayer={source:[],bronze:[],silver:[],gold:[]};
+  Object.values(allNodes).forEach(n=>{if(byLayer[n.layer]) byLayer[n.layer].push(n);});
+
+  pane.innerHTML=`
+    <p style="font-size:11px;color:var(--text3);margin-bottom:14px">Click any table to see its downstream blast radius — what breaks if it fails.</p>
+    <div class="impact-grid">
+      ${['source','bronze','silver','gold'].map(layer=>`
+        <div>
+          <div class="impact-col-head">${layer}</div>
+          ${byLayer[layer].map(n=>`
+            <div class="impact-node" data-id="${n.id}">
+              <div class="in-dot" style="background:${LC[layer]}"></div>
+              <span class="in-name">${n.label}</span>
+              <span class="in-job">${n.file?n.file.replace('_pipeline.py','').replace('job','J'):'—'}</span>
+            </div>`).join('')}
+        </div>`).join('')}
+    </div>
+    <div class="impact-result" id="impact-result"></div>`;
+
+  let selImpact=null;
+  pane.querySelectorAll('.impact-node').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const id=el.dataset.id;
+      if(selImpact===id){selImpact=null;resetImpact(pane);document.getElementById('impact-result').style.display='none';return;}
+      selImpact=id;
+      const ds=downstream(id), us=upstream(id);
+      pane.querySelectorAll('.impact-node').forEach(n=>{
+        n.classList.remove('sel','hit','dim');
+        const nid=n.dataset.id;
+        if(nid===id) n.classList.add('sel');
+        else if(ds.has(nid)) n.classList.add('hit');
+        else n.classList.add('dim');
+      });
+      const gold=[...ds].filter(x=>allNodes[x]&&allNodes[x].layer==='gold');
+      const res=document.getElementById('impact-result');
+      res.style.display='block';
+      res.innerHTML=`<b>${allNodes[id]?.label}</b> affects <b>${ds.size}</b> downstream table${ds.size!==1?'s':''}.
+        ${gold.length?`Gold outputs at risk: ${gold.map(x=>`<b>${allNodes[x]?.label}</b>`).join(', ')}.`:'No gold outputs affected.'}
+        Upstream dependencies: <b>${us.size}</b>.`;
+    });
+  });
+}
+function resetImpact(pane){pane.querySelectorAll('.impact-node').forEach(n=>n.classList.remove('sel','hit','dim'));}
+
+// ═══════════════════════════════════════════════════════
+// LENS 3: COLUMN LINEAGE (static field catalogue)
+// ═══════════════════════════════════════════════════════
+const COL_FIELDS = {
+  'client_id':{ stages:[
+    {table:'raw_clients',layer:'source',field:'client_id',op:'Primary key in source system',status:'passthru'},
+    {table:'bronze_clients',layer:'bronze',field:'client_id',op:'Passed through + _ingested_at added',status:'passthru'},
+    {table:'silver_clients',layer:'silver',field:'client_id',op:'dropna() · dedup key for join',status:'passthru'},
+    {table:'client_master',layer:'gold',field:'client_id',op:'Join key → all gold outputs',status:'passthru'},
+  ]},
+  'full_name':{ stages:[
+    {table:'raw_clients',layer:'source',field:'first_name + last_name',op:'Two separate columns in source',status:'passthru'},
+    {table:'bronze_clients',layer:'bronze',field:'first_name, last_name',op:'Both columns passed through',status:'passthru'},
+    {table:'silver_clients',layer:'silver',field:'full_name',op:'concat_ws(" ", trim(first), trim(last))',status:'derived'},
+    {table:'client_master',layer:'gold',field:'full_name',op:'Selected as-is from silver',status:'passthru'},
+  ]},
+  'ssn / passport':{ stages:[
+    {table:'raw_clients',layer:'source',field:'ssn, passport_raw',op:'Raw PII fields',status:'passthru'},
+    {table:'bronze_clients',layer:'bronze',field:'ssn, passport_raw',op:'Passed through — no filtering yet',status:'passthru'},
+    {table:'silver_clients',layer:'silver',field:'DROPPED',op:'.drop("ssn","passport_raw","tax_id_raw")',status:'dropped'},
+    {table:'client_master',layer:'gold',field:'—',op:'PII not present in any gold output',status:'dropped'},
+  ]},
+  'total_value_usd':{ stages:[
+    {table:'raw_account_balances',layer:'source',field:'total_value_usd',op:'Raw decimal value in source',status:'passthru'},
+    {table:'bronze_account_balances',layer:'bronze',field:'total_value_usd',op:'_ingested_at + balance_date cast',status:'passthru'},
+    {table:'silver_account_balances',layer:'silver',field:'total_value_usd',op:'ROW_NUMBER() dedup — latest per account',status:'derived'},
+    {table:'account_summary',layer:'gold',field:'total_value_usd',op:'Join key for AUM rollup calculation',status:'passthru'},
+    {table:'portfolio_positions',layer:'gold',field:'position_weight_pct',op:'market_value_usd / total_value_usd × 100',status:'derived'},
+  ]},
+  'kyc_status':{ stages:[
+    {table:'raw_kyc_records',layer:'source',field:'kyc_status',op:'Raw enum string',status:'passthru'},
+    {table:'bronze_kyc',layer:'bronze',field:'kyc_status',op:'Passed through',status:'passthru'},
+    {table:'silver_kyc',layer:'silver',field:'kyc_status',op:'upper(trim()) · ROW_NUMBER latest',status:'derived'},
+    {table:'silver_clients',layer:'silver',field:'kyc_status',op:'LEFT JOIN from silver_kyc',status:'derived'},
+    {table:'client_master',layer:'gold',field:'is_kyc_valid',op:'kyc_status == "APPROVED" (boolean)',status:'derived'},
+    {table:'kyc_expiry_risk',layer:'gold',field:'expiry_band',op:'Bucketed: EXPIRED/CRITICAL/WARNING/VALID',status:'derived'},
+  ]},
+  'close_price':{ stages:[
+    {table:'raw_market_prices',layer:'source',field:'close_price',op:'End-of-day price feed',status:'passthru'},
+    {table:'bronze_market_prices',layer:'bronze',field:'close_price',op:'price_date cast to date',status:'passthru'},
+    {table:'silver_market_prices',layer:'silver',field:'close_price',op:'ROW_NUMBER() — latest price per security',status:'derived'},
+    {table:'silver_positions',layer:'silver',field:'market_value_usd',op:'quantity × close_price (rounded)',status:'derived'},
+    {table:'silver_positions',layer:'silver',field:'unrealised_pnl',op:'(close_price − avg_cost_price) × qty',status:'derived'},
+    {table:'client_pnl',layer:'gold',field:'total_unrealised_pnl',op:'sum(unrealised_pnl) per client',status:'derived'},
+  ]},
+  'risk_score':{ stages:[
+    {table:'raw_risk_metrics',layer:'source',field:'volatility, beta, var_95',op:'Raw metrics from risk system',status:'passthru'},
+    {table:'bronze_risk_metrics',layer:'bronze',field:'volatility, beta, var_95',op:'Passed through',status:'passthru'},
+    {table:'silver_risk_metrics',layer:'silver',field:'volatility, beta, var_95',op:'Dedup by security_id + risk_date',status:'passthru'},
+    {table:'portfolio_positions',layer:'gold',field:'risk_contribution',op:'position_weight_pct × volatility',status:'derived'},
+    {table:'client_pnl',layer:'gold',field:'portfolio_risk_score',op:'sum(risk_contribution) per client',status:'derived'},
+  ]},
+};
+
+function renderColumn() {
+  const pane=document.getElementById('column-pane');
+  const statusColor={passthru:'var(--text)',derived:'var(--green)',dropped:'var(--red)'};
+
+  pane.innerHTML=`
+    <p style="font-size:11px;color:var(--text3);margin-bottom:12px">Trace how individual fields move and transform across every hop.</p>
+    <div class="col-selector">${Object.keys(COL_FIELDS).map(f=>`<button class="col-pill" data-field="${f}">${f}</button>`).join('')}</div>
+    <div id="col-display"></div>
+    <div class="col-legend" style="margin-top:16px">
+      <div class="col-leg"><div class="col-leg-dot" style="background:var(--bg4);border:1px solid var(--b2)"></div> passed through</div>
+      <div class="col-leg"><div class="col-leg-dot" style="background:rgba(61,171,106,.2);border:1px solid var(--green)"></div> derived / transformed</div>
+      <div class="col-leg"><div class="col-leg-dot" style="background:rgba(224,90,90,.2);border:1px solid var(--red)"></div> dropped (PII / filtered)</div>
+    </div>`;
+
+  pane.querySelectorAll('.col-pill').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      pane.querySelectorAll('.col-pill').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      const f=btn.dataset.field, stages=COL_FIELDS[f].stages;
+      document.getElementById('col-display').innerHTML=`
+        <div class="col-stage-row">${stages.map((s,i)=>`
+          <div class="col-stage">
+            <div class="col-stage-head">${s.layer}</div>
+            <div class="col-table-name" style="color:${LC[s.layer]}">${s.table}</div>
+            <div class="col-field-box ${s.status}">
+              <div class="col-field-name ${s.status}">${s.field}</div>
+              <div class="col-op">${s.op}</div>
+            </div>
+          </div>
+          ${i<stages.length-1?'<div class="col-arrow"><div class="col-arr-line"></div></div>':''}`).join('')}
+        </div>`;
+    });
+  });
+  // auto-select first
+  pane.querySelector('.col-pill')?.click();
+}
+
+// ═══════════════════════════════════════════════════════
+// LENS 4: JOB TIMELINE
+// ═══════════════════════════════════════════════════════
+function renderTimeline() {
+  const pane=document.getElementById('timeline-pane');
+  const files=uploadedFiles.map(f=>f.name);
+  const jobs=files.length>0 ? files.map(f=>f.replace('.py','')) : ['job1_client_pipeline','job2_account_pipeline','job3_security_pipeline'];
+
+  const JOB_DATA=[
+    {label:'Job 1',sublabel:'client',bars:[
+      {id:'j1b',hop:'bronze',col:0,span:2,info:'Job 1 · Bronze — Ingests 6 raw client sources (clients, KYC, contacts, classifications, advisor assignments, onboarding events). Runs in parallel with all other job bronze phases.',bg:'rgba(176,98,32,.12)',bc:'#b06220',tc:'#8a4c18'},
+      {id:'j1s',hop:'silver',col:2,span:2,info:'Job 1 · Silver — Reads bronze/clients. Applies dedup, PII drop (ssn, passport_raw, tax_id_raw), KYC latest window dedup, advisor join, segment classification join.',bg:'rgba(90,126,154,.12)',bc:'#5a7e9a',tc:'#3d5f7a'},
+      {id:'j1g',hop:'gold ★',col:4,span:2,info:'Job 1 · Gold ★ — Produces client_master (shared with Job 2 + Job 3), kyc_expiry_risk, advisor_book, onboarding_funnel. CRITICAL: Job 2 silver and Job 3 silver cannot start until this completes.',bg:'rgba(160,120,0,.12)',bc:'#a07800',tc:'#7a5c00'},
+    ]},
+    {label:'Job 2',sublabel:'account',bars:[
+      {id:'j2b',hop:'bronze',col:0,span:2,info:'Job 2 · Bronze — Ingests 6 raw account sources (accounts, balances, transactions, fees, mandates, cash movements). Runs in PARALLEL with Job 1 bronze and Job 3 bronze.',bg:'rgba(176,98,32,.12)',bc:'#b06220',tc:'#8a4c18'},
+      {id:'j2s',hop:'silver ⏳',col:4,span:1,info:'Job 2 · Silver ⏳ — BLOCKED until Job 1 Gold completes. Reads Job 1 gold/client_master to enrich every account with KYC risk band, segment, tier, advisor.',bg:'rgba(90,126,154,.12)',bc:'#5a7e9a',tc:'#3d5f7a'},
+      {id:'j2g',hop:'gold ★',col:5,span:1,info:'Job 2 · Gold ★ — Produces account_summary (shared with Job 3), client_aum, cash_flow_summary, advisor_fee_revenue. Job 3 silver cannot start until this completes.',bg:'rgba(160,120,0,.12)',bc:'#a07800',tc:'#7a5c00'},
+    ]},
+    {label:'Job 3',sublabel:'security',bars:[
+      {id:'j3b',hop:'bronze',col:0,span:2,info:'Job 3 · Bronze — Ingests 7 raw security/market sources (securities, positions, trades, market prices, corporate actions, benchmarks, risk metrics). Runs in PARALLEL with all other bronze phases.',bg:'rgba(176,98,32,.12)',bc:'#b06220',tc:'#8a4c18'},
+      {id:'j3s',hop:'silver ⏳⏳',col:4,span:1,info:'Job 3 · Silver ⏳⏳ — BLOCKED on BOTH Job 1 gold (client_master) AND Job 2 gold (account_summary). Joins silver_trades with account context. Enriches positions with market prices.',bg:'rgba(90,126,154,.12)',bc:'#5a7e9a',tc:'#3d5f7a'},
+      {id:'j3g',hop:'gold',col:5,span:1,info:'Job 3 · Gold — Produces portfolio_positions (3-domain wide fact), asset_allocation, client_pnl, concentration_risk, trade_summary, portfolio_vs_benchmark. Terminal outputs — not shared further.',bg:'rgba(160,120,0,.12)',bc:'#a07800',tc:'#7a5c00'},
+    ]},
+  ];
+  const W=100/6;
+  let selBar=null;
+
+  pane.innerHTML=`
+    <p style="font-size:11px;color:var(--text3);margin-bottom:12px">Execution order, parallelism windows, and cross-job dependencies. Click any bar to inspect.</p>
+    <div class="tl-phase-head">Execution phases</div>
+    <div class="tl-phases">
+      ${['P1 — parallel bronze','P2','P3 — J1 gold done','P4 — J2 gold done','P5','P6 — all gold'].map(p=>`<div class="tl-phase">${p}</div>`).join('')}
+    </div>
+    <div class="tl-grid">
+      ${JOB_DATA.map(job=>`
+        <div class="tl-row-label">${job.label}<br><span class="tl-row-sub">${job.sublabel}</span></div>
+        <div class="tl-track">
+          ${job.bars.map(b=>`
+            <div class="tl-bar" data-info="${b.info.replace(/"/g,'&quot;')}" style="left:${b.col*W}%;width:calc(${b.span*W}% - 6px);background:${b.bg};border-color:${b.bc};color:${b.tc}">${b.hop}</div>
+          `).join('')}
+        </div>`).join('')}
+    </div>
+    <div class="tl-detail-box" id="tl-detail">Click any bar to see dependency details and timing notes.</div>
+    <div class="tl-legend">
+      <div class="tl-leg"><div class="tl-leg-dot" style="background:rgba(176,98,32,.2);border:1px solid #b06220"></div> Bronze — all parallel, no cross-job deps</div>
+      <div class="tl-leg"><div class="tl-leg-dot" style="background:rgba(90,126,154,.2);border:1px solid #5a7e9a"></div> Silver — may wait on upstream gold</div>
+      <div class="tl-leg"><div class="tl-leg-dot" style="background:rgba(160,120,0,.2);border:1px solid #a07800"></div> Gold ★ — produces shared cross-job output</div>
+    </div>
+    <div class="parallel-note">⟶ Phase 1–2: all 3 bronze hops run in parallel &nbsp;|&nbsp; ⟶ Phase 3–4: serialised by cross-job gold deps &nbsp;|&nbsp; ⟶ Phase 5–6: Job 3 gold is terminal</div>`;
+
+  pane.querySelectorAll('.tl-bar').forEach(bar=>{
+    bar.addEventListener('click',()=>{
+      pane.querySelectorAll('.tl-bar').forEach(b=>b.style.outline='');
+      if(selBar===bar){selBar=null;document.getElementById('tl-detail').textContent='Click any bar to see dependency details.';return;}
+      selBar=bar;
+      bar.style.outline='2px solid var(--accent)';
+      document.getElementById('tl-detail').textContent=bar.dataset.info;
+    });
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// REBUILD ALL LENSES
+// ═══════════════════════════════════════════════════════
+function rebuildAll() {
+  allNodes={}; allEdges=[];
+  uploadedFiles.forEach(f=>{ const {nodes,edges}=parseScript(f.content,f.name); mergeGraph(nodes,edges); });
+  updateTopbar();
+  renderSidebar();
+  const hasData=Object.keys(allNodes).length>0;
+  document.getElementById('upload-screen').style.display=hasData?'none':'flex';
+  document.getElementById('layer-map-pane').style.display=hasData?'block':'none';
+  if(hasData){ renderLayerMap(); renderImpact(); renderColumn(); renderTimeline(); }
+}
+
+function updateTopbar() {
+  const chips=document.getElementById('file-chips');
+  if(!uploadedFiles.length){ chips.innerHTML='<span style="font-size:10px;color:var(--text3)">No scripts loaded</span>'; document.getElementById('stats-pill').style.display='none'; return; }
+  chips.innerHTML=uploadedFiles.map((f,i)=>`<div class="chip"><div class="chip-dot"></div>${f.name}<button class="chip-rm" data-i="${i}">✕</button></div>`).join('');
+  chips.querySelectorAll('.chip-rm').forEach(b=>b.addEventListener('click',()=>{ uploadedFiles.splice(+b.dataset.i,1); rebuildAll(); updateTopbar(); }));
+  document.getElementById('st-nodes').textContent=Object.keys(allNodes).length;
+  document.getElementById('st-edges').textContent=allEdges.length;
+  document.getElementById('st-files').textContent=uploadedFiles.length;
+  document.getElementById('stats-pill').style.display='flex';
+}
+
+// ═══════════════════════════════════════════════════════
+// FILE HANDLING
+// ═══════════════════════════════════════════════════════
+function processFiles(fileList) {
+  const cover=document.getElementById('parsing-cover');
+  const toRead=[...fileList].filter(f=>f.name.endsWith('.py'));
+  if(!toRead.length) return;
+  cover.style.display='flex';
+  let done=0;
+  toRead.forEach(file=>{
+    const r=new FileReader();
+    r.onload=e=>{ uploadedFiles.push({name:file.name,content:e.target.result}); if(++done===toRead.length){cover.style.display='none';rebuildAll();} };
+    r.readAsText(file);
+  });
+}
+document.getElementById('file-input').addEventListener('change',e=>{processFiles(e.target.files);e.target.value='';});
+const dz=document.getElementById('drop-zone');
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag-over');}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag-over');}));
+dz.addEventListener('drop',e=>processFiles(e.dataTransfer.files));
+const cw=document.querySelector('.content');
+cw.addEventListener('dragover',e=>e.preventDefault());
+cw.addEventListener('drop',e=>{e.preventDefault();processFiles(e.dataTransfer.files);});
+
+// ═══════════════════════════════════════════════════════
+// LENS SWITCHING
+// ═══════════════════════════════════════════════════════
+function switchLens(idx) {
+  activeLens=idx;
+  document.querySelectorAll('.pane').forEach((p,i)=>p.classList.toggle('active',i===idx));
+  document.querySelectorAll('.lens-tab').forEach((t,i)=>t.classList.toggle('active',i===idx));
+  document.querySelectorAll('.lens-btn').forEach((b)=>b.classList.toggle('active',+b.dataset.lens===idx));
+}
+document.querySelectorAll('.lens-tab').forEach(t=>t.addEventListener('click',()=>switchLens(+t.dataset.lens)));
+document.querySelectorAll('.lens-btn').forEach(b=>b.addEventListener('click',()=>switchLens(+b.dataset.lens)));
+
+// ═══════════════════════════════════════════════════════
+// EXPORT CYPHER
+// ═══════════════════════════════════════════════════════
+document.getElementById('btn-export').addEventListener('click',()=>{
+  const lines=['// AWS Glue → Neo4j Lineage','// Generated by Lineage Explorer','',
+    'CREATE CONSTRAINT IF NOT EXISTS FOR (n:SourceTable) REQUIRE n.id IS UNIQUE;',
+    'CREATE CONSTRAINT IF NOT EXISTS FOR (n:BronzeTable) REQUIRE n.id IS UNIQUE;',
+    'CREATE CONSTRAINT IF NOT EXISTS FOR (n:SilverTable) REQUIRE n.id IS UNIQUE;',
+    'CREATE CONSTRAINT IF NOT EXISTS FOR (n:GoldTable)   REQUIRE n.id IS UNIQUE;','','// Nodes'];
+  Object.values(allNodes).forEach(n=>{
+    const label=n.layer.charAt(0).toUpperCase()+n.layer.slice(1)+'Table';
+    lines.push(`MERGE (n:${label} {id:"${n.id}",label:"${n.label}",layer:"${n.layer}",cached:${n.cached},s3Path:"${n.s3Path}",partitions:"${(n.partitions||[]).join(',')}"});`);
+  });
+  lines.push('','// Relationships');
+  allEdges.forEach(e=>lines.push(`MATCH (a {id:"${e.src}"}),(b {id:"${e.tgt}"}) MERGE (a)-[:${e.rel}]->(b);`));
+  const blob=new Blob([lines.join('\n')],{type:'text/plain'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='lineage.cypher';a.click();
+  URL.revokeObjectURL(url);
+});
+
+// ═══════════════════════════════════════════════════════
+// CLEAR
+// ═══════════════════════════════════════════════════════
+document.getElementById('btn-clear').addEventListener('click',()=>{
+  uploadedFiles=[]; allNodes={}; allEdges=[];
+  updateTopbar(); renderSidebar();
+  document.getElementById('upload-screen').style.display='flex';
+  document.getElementById('layer-map-pane').style.display='none';
+  document.getElementById('impact-pane').innerHTML='<p style="color:var(--text3);font-size:11px">Load scripts to see the impact trace.</p>';
+  document.getElementById('column-pane').innerHTML='<p style="color:var(--text3);font-size:11px">Load scripts to see column lineage.</p>';
+  document.getElementById('timeline-pane').innerHTML='<p style="color:var(--text3);font-size:11px">Load scripts to see the job timeline.</p>';
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('node-count').textContent='0';
+  document.getElementById('stats-pill').style.display='none';
+  switchLens(0);
+});
+</script>
+</body>
+</html>
